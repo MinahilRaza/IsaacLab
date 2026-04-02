@@ -371,7 +371,7 @@ class ContactSensor(SensorBase):
         # TODO: We are handling the indexing ourself because of the shape; (N, B) vs expected (N * B).
         #   This isn't the most efficient way to do this, but it's the easiest to implement.
         net_forces_w = self.contact_physx_view.get_net_contact_forces(dt=self._sim_physics_dt)
-        self._data.net_forces_w[env_ids, :, :] = net_forces_w.view(-1, self._num_bodies, 3)[env_ids]
+        self._data.net_forces_w[env_ids, :, :] = net_forces_w.to(self._device).view(-1, self._num_bodies, 3)[env_ids]
         # update contact force history
         if self.cfg.history_length > 0:
             self._data.net_forces_w_history[env_ids] = self._data.net_forces_w_history[env_ids].roll(1, dims=1)
@@ -384,7 +384,7 @@ class ContactSensor(SensorBase):
             # acquire and shape the force matrix
             force_matrix_w = self.contact_physx_view.get_contact_force_matrix(dt=self._sim_physics_dt)
             force_matrix_w = force_matrix_w.view(-1, self._num_bodies, num_filters, 3)
-            self._data.force_matrix_w[env_ids] = force_matrix_w[env_ids]
+            self._data.force_matrix_w[env_ids] = force_matrix_w.to(self._device)[env_ids]
             if self.cfg.history_length > 0:
                 self._data.force_matrix_w_history[env_ids] = self._data.force_matrix_w_history[env_ids].roll(1, dims=1)
                 self._data.force_matrix_w_history[env_ids, 0] = self._data.force_matrix_w[env_ids]
@@ -480,13 +480,15 @@ class ContactSensor(SensorBase):
         n_rows, total = counts.numel(), int(counts.sum())
         agg = torch.full((n_rows, 3), default, device=self._device, dtype=contact_data.dtype)
         if total > 0:
+            counts = counts.to(self._device)
+            starts = starts.to(self._device)
             row_ids = torch.repeat_interleave(torch.arange(n_rows, device=self._device), counts)
 
             block_starts = counts.cumsum(0) - counts
             deltas = torch.arange(row_ids.numel(), device=counts.device) - block_starts.repeat_interleave(counts)
             flat_idx = starts[row_ids] + deltas
 
-            pts = contact_data.index_select(0, flat_idx)
+            pts = contact_data.to(self._device).index_select(0, flat_idx)
             agg = agg.zero_().index_add_(0, row_ids, pts)
             agg = agg / counts.clamp_min(1).unsqueeze(-1) if avg else agg
             agg[counts == 0] = default

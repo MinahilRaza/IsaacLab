@@ -40,6 +40,7 @@ def register_task_to_hydra(
     # load the configurations
     env_cfg = load_cfg_from_registry(task_name, "env_cfg_entry_point")
     agent_cfg = None
+    print(f"Resolving agent config with entry point: {agent_cfg_entry_point}")
     if agent_cfg_entry_point:
         agent_cfg = load_cfg_from_registry(task_name, agent_cfg_entry_point)
     # replace gymnasium spaces with strings because OmegaConf does not support them.
